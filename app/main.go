@@ -1,0 +1,44 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	addr := env("HTTP_ADDR", ":8080")
+	dsn := env("DATABASE_URL", "postgres://pricing:pricing@postgres:5432/pricing?sslmode=disable")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil { log.Fatalf("connect database: %v", err) }
+	defer db.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := db.Ping(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status":"unavailable", "database":"down"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status":"ok", "database":"ok"})
+	})
+
+	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5*time.Second}
+	log.Printf("pricing engine listening on %s", addr)
+	log.Fatal(server.ListenAndServe())
+}
+
+func env(key, fallback string) string {
+	if value := os.Getenv(key); value != "" { return value }
+	return fallback
+}

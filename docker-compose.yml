@@ -46,5 +46,30 @@ services:
       - app1
       - app2
 
+  mock-services:
+    build:
+      context: .
+      dockerfile: harness/Dockerfile
+    entrypoint: ["/usr/local/bin/mock-services"]
+    expose:
+      - "8090"
+
+  harness:
+    profiles: ["harness"]
+    build:
+      context: .
+      dockerfile: harness/Dockerfile
+    environment:
+      BASE_URL: http://nginx
+      MOCK_URL: http://mock-services:8090
+      STATE_DIR: /state
+      GOLDEN_PATH: /harness/golden/pack.json
+    volumes:
+      - harness_state:/state
+    depends_on:
+      - nginx
+      - mock-services
+
 volumes:
   postgres_data:
+  harness_state:

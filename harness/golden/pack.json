@@ -1,0 +1,1194 @@
+[
+  {
+    "name": "greedy-wrong-1",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2000
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3400
+  },
+  {
+    "name": "greedy-wrong-2",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2001
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3402
+  },
+  {
+    "name": "greedy-wrong-3",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2002
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3404
+  },
+  {
+    "name": "greedy-wrong-4",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2003
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3404
+  },
+  {
+    "name": "greedy-wrong-5",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2004
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3406
+  },
+  {
+    "name": "greedy-wrong-6",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2005
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3406
+  },
+  {
+    "name": "greedy-wrong-7",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2006
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3408
+  },
+  {
+    "name": "greedy-wrong-8",
+    "greedy_wrong": true,
+    "rules": [
+      {
+        "id": "X",
+        "type": "buy_x_get_y",
+        "params": {
+          "buy_quantity": 2,
+          "get_quantity": 1,
+          "buy_item_ids": [
+            "shirt"
+          ],
+          "get_item_ids": [
+            "cap"
+          ]
+        }
+      },
+      {
+        "id": "Y",
+        "type": "percentage",
+        "params": {
+          "item_ids": [
+            "shirt"
+          ],
+          "percent_bps": 4000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "shirt-line",
+        "item_id": "shirt",
+        "quantity": 2,
+        "unit_price": 2007
+      },
+      {
+        "id": "cap-line",
+        "item_id": "cap",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 3410
+  },
+  {
+    "name": "percentage-1",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-0"
+          ],
+          "percent_bps": 1000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-0",
+        "quantity": 1,
+        "unit_price": 1000
+      }
+    ],
+    "expected_total": 900
+  },
+  {
+    "name": "percentage-2",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-1"
+          ],
+          "percent_bps": 1250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-1",
+        "quantity": 1,
+        "unit_price": 1025
+      }
+    ],
+    "expected_total": 897
+  },
+  {
+    "name": "percentage-3",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-2"
+          ],
+          "percent_bps": 1500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-2",
+        "quantity": 1,
+        "unit_price": 1050
+      }
+    ],
+    "expected_total": 893
+  },
+  {
+    "name": "percentage-4",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-3"
+          ],
+          "percent_bps": 1750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-3",
+        "quantity": 1,
+        "unit_price": 1075
+      }
+    ],
+    "expected_total": 887
+  },
+  {
+    "name": "percentage-5",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-4"
+          ],
+          "percent_bps": 2000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-4",
+        "quantity": 1,
+        "unit_price": 1100
+      }
+    ],
+    "expected_total": 880
+  },
+  {
+    "name": "percentage-6",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-5"
+          ],
+          "percent_bps": 2250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-5",
+        "quantity": 1,
+        "unit_price": 1125
+      }
+    ],
+    "expected_total": 872
+  },
+  {
+    "name": "percentage-7",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-6"
+          ],
+          "percent_bps": 2500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-6",
+        "quantity": 1,
+        "unit_price": 1150
+      }
+    ],
+    "expected_total": 863
+  },
+  {
+    "name": "percentage-8",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-7"
+          ],
+          "percent_bps": 2750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-7",
+        "quantity": 1,
+        "unit_price": 1175
+      }
+    ],
+    "expected_total": 852
+  },
+  {
+    "name": "percentage-9",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-8"
+          ],
+          "percent_bps": 3000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-8",
+        "quantity": 1,
+        "unit_price": 1200
+      }
+    ],
+    "expected_total": 840
+  },
+  {
+    "name": "percentage-10",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-9"
+          ],
+          "percent_bps": 3250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-9",
+        "quantity": 1,
+        "unit_price": 1225
+      }
+    ],
+    "expected_total": 827
+  },
+  {
+    "name": "percentage-11",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-10"
+          ],
+          "percent_bps": 1000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-10",
+        "quantity": 1,
+        "unit_price": 1250
+      }
+    ],
+    "expected_total": 1125
+  },
+  {
+    "name": "percentage-12",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-11"
+          ],
+          "percent_bps": 1250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-11",
+        "quantity": 1,
+        "unit_price": 1275
+      }
+    ],
+    "expected_total": 1116
+  },
+  {
+    "name": "percentage-13",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-12"
+          ],
+          "percent_bps": 1500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-12",
+        "quantity": 1,
+        "unit_price": 1300
+      }
+    ],
+    "expected_total": 1105
+  },
+  {
+    "name": "percentage-14",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-13"
+          ],
+          "percent_bps": 1750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-13",
+        "quantity": 1,
+        "unit_price": 1325
+      }
+    ],
+    "expected_total": 1094
+  },
+  {
+    "name": "percentage-15",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-14"
+          ],
+          "percent_bps": 2000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-14",
+        "quantity": 1,
+        "unit_price": 1350
+      }
+    ],
+    "expected_total": 1080
+  },
+  {
+    "name": "percentage-16",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-15"
+          ],
+          "percent_bps": 2250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-15",
+        "quantity": 1,
+        "unit_price": 1375
+      }
+    ],
+    "expected_total": 1066
+  },
+  {
+    "name": "percentage-17",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-16"
+          ],
+          "percent_bps": 2500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-16",
+        "quantity": 1,
+        "unit_price": 1400
+      }
+    ],
+    "expected_total": 1050
+  },
+  {
+    "name": "percentage-18",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-17"
+          ],
+          "percent_bps": 2750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-17",
+        "quantity": 1,
+        "unit_price": 1425
+      }
+    ],
+    "expected_total": 1034
+  },
+  {
+    "name": "percentage-19",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-18"
+          ],
+          "percent_bps": 3000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-18",
+        "quantity": 1,
+        "unit_price": 1450
+      }
+    ],
+    "expected_total": 1015
+  },
+  {
+    "name": "percentage-20",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-19"
+          ],
+          "percent_bps": 3250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-19",
+        "quantity": 1,
+        "unit_price": 1475
+      }
+    ],
+    "expected_total": 996
+  },
+  {
+    "name": "percentage-21",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-20"
+          ],
+          "percent_bps": 1000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-20",
+        "quantity": 1,
+        "unit_price": 1500
+      }
+    ],
+    "expected_total": 1350
+  },
+  {
+    "name": "percentage-22",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-21"
+          ],
+          "percent_bps": 1250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-21",
+        "quantity": 1,
+        "unit_price": 1525
+      }
+    ],
+    "expected_total": 1335
+  },
+  {
+    "name": "percentage-23",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-22"
+          ],
+          "percent_bps": 1500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-22",
+        "quantity": 1,
+        "unit_price": 1550
+      }
+    ],
+    "expected_total": 1318
+  },
+  {
+    "name": "percentage-24",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-23"
+          ],
+          "percent_bps": 1750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-23",
+        "quantity": 1,
+        "unit_price": 1575
+      }
+    ],
+    "expected_total": 1300
+  },
+  {
+    "name": "percentage-25",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-24"
+          ],
+          "percent_bps": 2000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-24",
+        "quantity": 1,
+        "unit_price": 1600
+      }
+    ],
+    "expected_total": 1280
+  },
+  {
+    "name": "percentage-26",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-25"
+          ],
+          "percent_bps": 2250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-25",
+        "quantity": 1,
+        "unit_price": 1625
+      }
+    ],
+    "expected_total": 1260
+  },
+  {
+    "name": "percentage-27",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-26"
+          ],
+          "percent_bps": 2500
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-26",
+        "quantity": 1,
+        "unit_price": 1650
+      }
+    ],
+    "expected_total": 1238
+  },
+  {
+    "name": "percentage-28",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-27"
+          ],
+          "percent_bps": 2750
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-27",
+        "quantity": 1,
+        "unit_price": 1675
+      }
+    ],
+    "expected_total": 1215
+  },
+  {
+    "name": "percentage-29",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-28"
+          ],
+          "percent_bps": 3000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-28",
+        "quantity": 1,
+        "unit_price": 1700
+      }
+    ],
+    "expected_total": 1190
+  },
+  {
+    "name": "percentage-30",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-29"
+          ],
+          "percent_bps": 3250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-29",
+        "quantity": 1,
+        "unit_price": 1725
+      }
+    ],
+    "expected_total": 1165
+  },
+  {
+    "name": "percentage-31",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-30"
+          ],
+          "percent_bps": 1000
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-30",
+        "quantity": 1,
+        "unit_price": 1750
+      }
+    ],
+    "expected_total": 1575
+  },
+  {
+    "name": "percentage-32",
+    "greedy_wrong": false,
+    "rules": [
+      {
+        "id": "percent",
+        "type": "percentage",
+        "priority": 1,
+        "params": {
+          "item_ids": [
+            "item-31"
+          ],
+          "percent_bps": 1250
+        }
+      }
+    ],
+    "cart": [
+      {
+        "id": "line",
+        "item_id": "item-31",
+        "quantity": 1,
+        "unit_price": 1775
+      }
+    ],
+    "expected_total": 1554
+  }
+]

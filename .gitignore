@@ -3,3 +3,5 @@
 coverage.out
 bin/
 dist/
+harness/state/
+harness-state/

@@ -1,47 +1,50 @@
-# Promotion and Pricing Engine — Design
+# Promotion and Pricing Engine
 
-## Goal and hard core
+## What I optimized for
 
-The service prices carts for a multi-branch retailer while keeping each result explainable and replayable. The hard part is choosing the lowest valid combination of discounts without applying a non-stackable promotion to the same unit twice, and doing so consistently while rules change and customers redeem limited offers concurrently.
+A promotion engine can return the right total and still be hard to trust. A cashier needs a clear reason for the price, and an auditor needs to reproduce it later. I designed this service around both needs: find a good valid price quickly, then save enough information to explain and replay that quote.
 
-I keep rule evaluation in memory so a quote does not query PostgreSQL for rules. Rules are validated, compiled, and indexed by item and category when published or refreshed. Candidate discounts are sorted deterministically, then a bounded branch-and-bound search compares valid combinations. A greedy result seeds the search; a suffix-saving upper bound prunes branches that cannot beat it. Search visits at most 5,000 nodes and considers at most 12,000 offers. That keeps work bounded, but a difficult cart can hit the limit and return the best result found so far rather than a guaranteed global optimum. Tie-breaking uses priority, rule ID, and unit IDs so replicas produce a stable trace.
+The hardest part is choosing discounts that work together. A greedy choice can look good on one item and leave the rest of the cart with a worse total. I use a greedy selection as an early answer, then a bounded branch-and-bound search to look for a better combination. The search sorts candidates in a stable order and prunes a branch when its best possible saving cannot beat the current answer. It checks at most 5,000 search nodes and keeps at most 12,000 offers. That cap protects response time; on a difficult cart, the answer is deterministic but may not be globally optimal.
 
 ## Components
 
 ```mermaid
 flowchart LR
   Client[Store or channel client] --> Nginx[nginx]
-  Nginx --> A1[Go API replica 1]
-  Nginx --> A2[Go API replica 2]
+  Nginx --> A1[Go API replica 1\ncompiled rule cache]
+  Nginx --> A2[Go API replica 2\ncompiled rule cache]
   A1 <--> DB[(PostgreSQL)]
   A2 <--> DB
-  A1 --> R1[Compiled local rule registry]
-  A2 --> R2[Compiled local rule registry]
-  DB -. LISTEN/NOTIFY plus polling .-> R1
-  DB -. LISTEN/NOTIFY plus polling .-> R2
-  Harness[Generator, mock services, load and invariant checks] --> Nginx
-  Harness --> Mock[Mock external services]
+  DB -. publish notification and polling .-> A1
+  DB -. publish notification and polling .-> A2
+  Harness[Generator, load and invariant checks] --> Nginx
+  Harness --> Mock[Mock branch, till and customer services]
 ```
 
-nginx routes HTTP traffic across two stateless API replicas. Each replica has an immutable active compiled rule set. PostgreSQL is the durable source for rule versions, quotes, line allocations, returns, and redemption claims. The separate harness generates carts and rules, supplies mock branch/till/customer services, and checks behavior against the live stack.
+nginx sends requests to either Go replica. Each replica keeps a compiled copy of the active rules so the pricing calculation does not fetch rules from the database. PostgreSQL stores the durable records and coordinates changes that must be safe across replicas. The harness is separate from the application; it creates test data, provides mock services, and checks the live API.
 
 ## Data model
 
-- `rule_sets` stores each immutable version and its JSON rules. `active_rule_set` points to the currently published version.
-- `quotes` stores the original cart, customer and branch IDs, rule version, total in integer minor units, pricing trace, per-line allocations, and visit/claim context needed for replay.
-- `promotion_claims` stores a customer/rule/quote claim with `reserved`, `redeemed`, or `released` status and an expiry. A partial unique index permits only one active claim per customer and rule.
-- `quote_returns` records returned line IDs and refund amounts; `(quote_id, line_id)` prevents a line from being refunded twice.
+| Record | What it keeps |
+| --- | --- |
+| `rule_sets` and `active_rule_set` | Immutable JSON rule versions and the version currently being published. |
+| `quotes` | Cart, customer and branch, rule version, total, trace, line allocations, and visit/claim context for replay. |
+| `promotion_claims` | Customer, rule and quote IDs, status, and expiry. A partial unique index allows one active claim per customer and rule. |
+| `quote_returns` | Refunded line IDs and amounts. The quote/line key prevents refunding the same line twice. |
 
-## Consistency and request flow
+## Consistency choices
 
-Publishing validates and compiles the rules first, then stores the new immutable version and updates the active pointer in one PostgreSQL transaction. A notification tells replicas to refresh; a two-second poll and reconnect loop recover missed notifications. Replicas can briefly serve adjacent versions during propagation, so each quote reads its local active pointer once and records that version. A quote never combines rules from two versions. Replay loads the quote’s recorded version, even after newer versions are active.
+Publishing first validates and compiles a draft, then writes the immutable rule version and moves the active pointer in one PostgreSQL transaction. PostgreSQL sends a notification to both replicas. Each replica swaps its active rules pointer atomically; a two-second poll and reconnect loop catches missed notifications. During propagation, replicas can temporarily serve different active versions, so a quote reads the local pointer once and records that version. That keeps an individual quote internally consistent. Replay uses the saved version, not whichever rules happen to be active later.
 
-Pricing itself uses only the compiled rules and supplied context. Quote creation still reads active redemption claims and writes the resulting quote to PostgreSQL. It does not reserve a claim. Redemption takes transaction-scoped advisory locks keyed by customer and rule, then reserves all eligible claims in a database transaction. This serializes the same customer/rule across replicas. Reservations expire after 15 minutes; confirmation changes them to redeemed for 30 days. Clients can release abandoned reservations, and a minute-level sweeper releases expired claims.
+Pricing itself uses only the compiled rules and the context supplied for the cart. Creating a quote still checks existing claims and stores the quote in PostgreSQL, but it does not reserve an offer. Redemption is the state-changing step. It takes transaction-scoped advisory locks for each customer/rule pair and writes reservations in one database transaction. This makes two branches competing for the same offer wait on the same lock. A reservation expires after 15 minutes; confirmation marks it redeemed for 30 days. The client can release an abandoned reservation, and a minute-level sweeper clears expired ones.
 
-Order-level discounts are apportioned in integer minor units with largest remainder; equal remainders go to the last cart line. Stored paid amounts drive partial-return refunds, avoiding a fresh allocation that could differ from the original quote.
+All amounts use integer minor units. Order-level discounts are split with the largest-remainder method; ties go to the last cart line. A return uses the stored amount paid for each line, so the refund is based on the original quote rather than a new calculation.
 
-## Failure handling and scope
+## Failure handling and limits
 
-If PostgreSQL is unavailable, health checks fail and quote persistence, publishing, replay, or redemption returns an error; the service does not acknowledge an unrecorded quote or claim. A listener outage is retried, with polling restoring the active rule cache. A claim transaction either commits as a whole or rolls back, making retries safe. Invalid rules and carts are rejected before pricing. The bounded-search fallback remains deterministic but may be suboptimal when its node budget is exhausted.
+- **PostgreSQL is unavailable:** health checks report failure. Requests that need the database, such as publishing rules, checking claims, saving quotes, replaying, or redeeming, return an error rather than acknowledging work they could not complete.
+- **A replica misses a publish notification:** it reconnects and polls PostgreSQL, then refreshes its compiled rules. Quotes still record whichever single version that replica used.
+- **A redemption request races another branch:** the database lock serializes the customer/rule pair. The losing request is repriced without that offer. A failed transaction rolls back, and a retry for the same quote is idempotent.
+- **An input rule or cart is invalid:** validation rejects it before pricing. If the search budget runs out, the best result found so far is returned with deterministic tie-breaking; it is not guaranteed to be the global best.
 
-I deliberately left out a customer-facing storefront, cloud deployment, a message broker, real integrations to branch/till/customer systems, and a guarantee of globally optimal pricing for every adversarial cart. The mocks and local Docker Compose stack make the consistency and pricing behavior testable without those dependencies. The latest recorded no-restart benchmark did not meet the requested 200 rps and 50 ms p95 together, so I do not claim that target is satisfied; it needs a cleaner isolated-host measurement and further performance work.
+I left out a customer-facing storefront, cloud deployment, real branch/till/customer integrations, and a guarantee of globally optimal results for every adversarial cart. The local Compose stack and mocks keep the hard parts testable without those dependencies. The latest unprofiled run on this development machine did not meet the 200 rps and 50 ms p95 targets together. Other local containers were active, so the next performance step is to repeat the test on an isolated host before making a capacity claim.

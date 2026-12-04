@@ -22,3 +22,32 @@ make harness
 ```
 
 On Windows, run `bash ./harness/run.sh` from the repository root. If the default host port 8080 is already in use, set `HTTP_PORT=8081` before running. The harness state is stored in the `harness_state` Docker volume.
+
+## Verify and performance
+
+Run the Go checks with `go test ./...`. The harness reports load percentiles and captures app CPU pprof profiles when p95 is at least 50 ms; it prints the top symbols to identify the hot path. Pprof is enabled only in Compose and blocked at nginx.
+
+Steady-state measurement on 2026-12-04: 30-line carts, 500 active rules, 200 rps target; 196.9 achieved rps, p50 17.4 ms, p95 43.7 ms, p99 105.8 ms. This run used a single Compose stack after stopping duplicate benchmark stacks. The M7 chaos run includes restart delays, so its latency percentiles are not the steady-state target measurement.
+
+## Known limits and next steps
+
+The search has a deterministic 5,000-node budget and a greedy incumbent for complex carts. If it reaches the budget, the selected result stays deterministic but may not be globally optimal. The current laptop benchmark met p95 but fell slightly short of the exact 200 rps throughput target. With another week, I would replace string-keyed search state with indexed unit bitsets, profile on a dedicated benchmark host, and increase the 200 rps load margin while preserving the p95 limit.
+
+## API examples
+
+Publish a percentage rule:
+
+```sh
+curl -X POST http://localhost:8080/rulesets \
+  -H 'Content-Type: application/json' \
+  -d '[{"id":"shirt-10","type":"percentage","priority":1,"stackable":false,"params":{"item_ids":["shirt"],"percent_bps":1000}}]'
+```
+
+Price a cart, then replay its stored quote using the returned quote ID:
+
+```sh
+curl -X POST http://localhost:8080/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{"cart":[{"id":"line-1","item_id":"shirt","quantity":1,"unit_price":2000}],"customer_id":"customer-1","branch_id":"branch-01"}'
+curl http://localhost:8080/quotes/QUOTE_ID/replay
+```

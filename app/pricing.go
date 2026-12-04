@@ -5,7 +5,9 @@ import (
 	"sort"
 )
 
-const defaultSearchNodes = 50000
+// The production budget limits worst-case work on large candidate sets; the
+// deterministic greedy incumbent remains available when this budget is exhausted.
+const defaultSearchNodes = 5000
 const maxOffers = 12000
 
 type PriceContext struct {
@@ -37,6 +39,7 @@ type offer struct {
 	rule    CompiledRule
 	unitIDs []string
 	saving  int64
+	deltas  []unitDelta
 }
 type candidateResult struct {
 	offers []offer
@@ -79,7 +82,7 @@ func PriceCart(rules *CompiledRules, units []CartUnit, ctx PriceContext) PriceRe
 		if a.rule.ID != b.rule.ID {
 			return a.rule.ID < b.rule.ID
 		}
-		return joinedIDs(a.unitIDs) < joinedIDs(b.unitIDs)
+		return compareUnitIDs(a.unitIDs, b.unitIDs) < 0
 	})
 	if len(offers) > maxOffers {
 		offers = offers[:maxOffers]
@@ -113,11 +116,11 @@ func PriceCart(rules *CompiledRules, units []CartUnit, ctx PriceContext) PriceRe
 			}
 			return
 		}
-		if delta, ok := apply(offers[pos], state, prices); ok {
+		if apply(&offers[pos], state, prices) {
 			selected[pos] = true
 			visit(pos + 1)
 			selected[pos] = false
-			undo(offers[pos], delta, state)
+			undo(&offers[pos], state)
 		}
 		visit(pos + 1)
 	}
@@ -153,8 +156,7 @@ func selectionState(selected []bool, offers []offer, prices map[string]int64) *s
 	s := newSearchState()
 	for i, on := range selected {
 		if on {
-			if d, ok := apply(offers[i], s, prices); ok {
-				_ = d
+			if apply(&offers[i], s, prices) {
 			}
 		}
 	}
@@ -163,8 +165,8 @@ func selectionState(selected []bool, offers []offer, prices map[string]int64) *s
 func greedySelection(offers []offer, prices map[string]int64) []bool {
 	selected := make([]bool, len(offers))
 	s := newSearchState()
-	for i, o := range offers {
-		if _, ok := apply(o, s, prices); ok {
+	for i := range offers {
+		if apply(&offers[i], s, prices) {
 			selected[i] = true
 		}
 	}
@@ -197,21 +199,24 @@ func selectedRuleIDs(selected []bool, offers []offer) []string {
 	sort.Strings(ids)
 	return ids
 }
-func apply(o offer, s *searchState, prices map[string]int64) ([]unitDelta, bool) {
+func apply(o *offer, s *searchState, prices map[string]int64) bool {
 	if g := o.rule.ExclusivityGroup; g != "" {
 		if id := s.groups[g]; id != "" && id != o.rule.ID {
-			return nil, false
+			return false
 		}
 	}
 	if !o.rule.Stackable {
 		for _, id := range o.unitIDs {
 			if owner := s.occupied[id]; owner != "" && owner != o.rule.ID {
-				return nil, false
+				return false
 			}
 		}
 	}
 	remaining := o.saving
-	deltas := make([]unitDelta, 0, len(o.unitIDs))
+	if cap(o.deltas) < len(o.unitIDs) {
+		o.deltas = make([]unitDelta, 0, len(o.unitIDs))
+	}
+	deltas := o.deltas[:0]
 	for _, id := range o.unitIDs {
 		if remaining <= 0 {
 			break
@@ -235,7 +240,8 @@ func apply(o offer, s *searchState, prices map[string]int64) ([]unitDelta, bool)
 			s.unitSavings[d.id] -= d.amount
 			s.totalSaving -= d.amount
 		}
-		return nil, false
+		o.deltas = deltas[:0]
+		return false
 	}
 	if !o.rule.Stackable {
 		for _, id := range o.unitIDs {
@@ -250,10 +256,11 @@ func apply(o offer, s *searchState, prices map[string]int64) ([]unitDelta, bool)
 		s.priority += o.rule.Priority
 	}
 	s.ruleCounts[o.rule.ID]++
-	return deltas, true
+	o.deltas = deltas
+	return true
 }
-func undo(o offer, deltas []unitDelta, s *searchState) {
-	for _, d := range deltas {
+func undo(o *offer, s *searchState) {
+	for _, d := range o.deltas {
 		s.unitSavings[d.id] -= d.amount
 		s.totalSaving -= d.amount
 	}
@@ -274,6 +281,7 @@ func undo(o offer, deltas []unitDelta, s *searchState) {
 		delete(s.ruleCounts, o.rule.ID)
 		s.priority -= o.rule.Priority
 	}
+	o.deltas = o.deltas[:0]
 }
 
 func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) candidateResult {
@@ -282,6 +290,7 @@ func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) ca
 		return out
 	}
 	gross := int64(0)
+	allUnitIDs := unitIDs(units)
 	for _, u := range units {
 		gross += u.UnitPrice
 	}
@@ -294,7 +303,6 @@ func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) ca
 		var made []offer
 		add := func(ids []string, saving int64) {
 			if saving > 0 {
-				sort.Strings(ids)
 				made = append(made, offer{rule: r, unitIDs: ids, saving: saving})
 			}
 		}
@@ -404,15 +412,15 @@ func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) ca
 			}
 		case RuleSpendThreshold:
 			if gross >= r.Params.Threshold {
-				add(unitIDs(units), minInt64(r.Params.Discount, gross))
+				add(allUnitIDs, minInt64(r.Params.Discount, gross))
 			}
 		case RuleNthVisit:
 			if ctx.VisitCount == r.Params.VisitNumber && r.Params.Discount > 0 {
-				add(unitIDs(units), minInt64(r.Params.Discount, gross))
+				add(allUnitIDs, minInt64(r.Params.Discount, gross))
 			}
 		case RuleOncePer30Days:
 			if r.Params.Discount > 0 {
-				add(unitIDs(units), minInt64(r.Params.Discount, gross))
+				add(allUnitIDs, minInt64(r.Params.Discount, gross))
 			}
 		}
 		if len(made) == 0 {
@@ -496,12 +504,22 @@ func intersects(a, b []string) bool {
 	}
 	return false
 }
-func joinedIDs(ids []string) string {
-	out := ""
-	for _, id := range ids {
-		out += id + "\x00"
+func compareUnitIDs(a, b []string) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] < b[i] {
+			return -1
+		}
+		if a[i] > b[i] {
+			return 1
+		}
 	}
-	return out
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
 }
 func percentageSaving(price, basisPoints int64) int64 {
 	return (price/10000)*basisPoints + (price%10000)*basisPoints/10000
@@ -536,9 +554,9 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 		if !on {
 			continue
 		}
-		o := offers[i]
+		o := &offers[i]
 		if isOrderRule(o.rule.Type) {
-			orderOffers = append(orderOffers, o)
+			orderOffers = append(orderOffers, *o)
 			continue
 		}
 		p := byRule[o.rule.ID]
@@ -546,9 +564,9 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 			p = &AppliedPromotion{Rule: o.rule.ID}
 			byRule[o.rule.ID] = p
 		}
-		deltas, _ := apply(o, state, prices)
+		apply(o, state, prices)
 		p.Units = append(p.Units, o.unitIDs...)
-		for _, delta := range deltas {
+		for _, delta := range o.deltas {
 			p.Saving += delta.amount
 			lineItemDiscount[lineByUnit[delta.id]] += delta.amount
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"time"
 
@@ -18,7 +19,15 @@ func main() {
 	dsn := env("DATABASE_URL", "postgres://pricing:pricing@postgres:5432/pricing?sslmode=disable")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		log.Fatalf("parse database config: %v", err)
+	}
+	// Quote traffic issues a claim lookup and a quote insert. A larger pool keeps
+	// these independent requests from queueing behind the pgxpool CPU-based default.
+	poolConfig.MaxConns = 32
+	poolConfig.MinConns = 4
+	db, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
@@ -39,6 +48,9 @@ func main() {
 
 	mux := http.NewServeMux()
 	(pricingAPI{repository: repository, registry: registry}).register(mux)
+	if env("PPROF_ENABLED", "false") == "true" {
+		registerPprof(mux)
+	}
 	returns := quoteReturnHandler{store: postgresReturnStore{db: db}}
 	mux.HandleFunc("GET /quotes/{id}/return", returns.get)
 	mux.HandleFunc("POST /quotes/{id}/return", returns.post)
@@ -57,6 +69,20 @@ func main() {
 	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("pricing engine listening on %s", addr)
 	log.Fatal(server.ListenAndServe())
+}
+
+func registerPprof(mux *http.ServeMux) {
+	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
+	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+	mux.Handle("GET /debug/pprof/allocs", pprof.Handler("allocs"))
+	mux.Handle("GET /debug/pprof/block", pprof.Handler("block"))
+	mux.Handle("GET /debug/pprof/goroutine", pprof.Handler("goroutine"))
+	mux.Handle("GET /debug/pprof/heap", pprof.Handler("heap"))
+	mux.Handle("GET /debug/pprof/mutex", pprof.Handler("mutex"))
+	mux.Handle("GET /debug/pprof/threadcreate", pprof.Handler("threadcreate"))
 }
 
 func env(key, fallback string) string {

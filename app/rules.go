@@ -51,10 +51,11 @@ type CompiledRule struct {
 }
 
 type CompiledRules struct {
-	Rules      []CompiledRule
-	ByItem     map[string][]int
-	ByCategory map[string][]int
-	Global     []int
+	Rules            []CompiledRule
+	ByItem           map[string][]int
+	ByCategory       map[string][]int
+	Global           []int
+	OncePer30DaysIDs []string
 }
 
 func ParseRules(data []byte) ([]Rule, error) {
@@ -106,6 +107,9 @@ func CompileRules(rules []Rule) (*CompiledRules, error) {
 		}
 		idx := len(out.Rules)
 		out.Rules = append(out.Rules, CompiledRule{Rule: r, Params: params})
+		if r.Type == RuleOncePer30Days {
+			out.OncePer30DaysIDs = append(out.OncePer30DaysIDs, r.ID)
+		}
 		if len(params.ItemIDs)+len(params.BuyItemIDs)+len(params.GetItemIDs)+len(params.BundleItemIDs) == 0 && len(params.CategoryIDs) == 0 {
 			out.Global = append(out.Global, idx)
 		}

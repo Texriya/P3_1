@@ -106,12 +106,7 @@ func (a pricingAPI) createQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "visit_count cannot be negative", http.StatusBadRequest)
 		return
 	}
-	onceRules := make([]string, 0)
-	for _, rule := range active.Compiled.Rules {
-		if rule.Type == RuleOncePer30Days {
-			onceRules = append(onceRules, rule.ID)
-		}
-	}
+	onceRules := active.Compiled.OncePer30DaysIDs
 	claimed, err := a.repository.ActiveClaims(r.Context(), request.CustomerID, onceRules)
 	if err != nil {
 		http.Error(w, "could not check active claims", http.StatusInternalServerError)

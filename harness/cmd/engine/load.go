@@ -48,16 +48,20 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	defer stop.Stop()
 	publishAt := time.NewTimer(duration / 4)
 	defer publishAt.Stop()
+	profileAt := time.NewTimer(minDuration(12*time.Second, duration/2))
+	defer profileAt.Stop()
 	var attempted atomic.Int64
 	var failed atomic.Int64
 	var mismatches atomic.Int64
 	var published atomic.Bool
+	var profiling atomic.Bool
 	var wait sync.WaitGroup
 	var mu sync.Mutex
 	latencies := make([]time.Duration, 0, rps*int(duration.Seconds()))
 	refs := make([]quoteRef, 0, cap(latencies))
 	semaphore := make(chan struct{}, 256)
 	var publishErr error
+	profileResults := make(chan error, 2)
 	start := time.Now()
 	running := true
 	for running {
@@ -103,11 +107,26 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 				}
 				published.Store(true)
 			}
+		case <-profileAt.C:
+			if profiling.CompareAndSwap(false, true) {
+				for _, target := range []struct{ url, file string }{{c.app1URL, c.stateDir + "/app1.cpu.pprof"}, {c.app2URL, c.stateDir + "/app2.cpu.pprof"}} {
+					target := target
+					go func() { profileResults <- c.captureCPUProfile(target.url, target.file) }()
+				}
+			}
 		case <-stop.C:
 			running = false
 		}
 	}
 	wait.Wait()
+	profileErrors := 0
+	if profiling.Load() {
+		for i := 0; i < 2; i++ {
+			if err := <-profileResults; err != nil {
+				profileErrors++
+			}
+		}
+	}
 	if publishErr != nil {
 		return publishErr
 	}
@@ -144,6 +163,14 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	}
 	data, _ := json.Marshal(report)
 	fmt.Printf("LOAD %s\n", data)
+	if report.P95MS >= 50 {
+		if profileErrors == 0 {
+			fmt.Println("PROFILE_REQUIRED=1")
+			fmt.Println("CPU pprof captured from app1 and app2; the pprof top output names the hot pricing symbols.")
+		} else {
+			fmt.Printf("PROFILE_REQUIRED=1\nPROFILE_ERROR: %d app CPU profile(s) could not be captured\n", profileErrors)
+		}
+	}
 	if report.Succeeded < 100 {
 		return fmt.Errorf("only %d successful quote responses during load", report.Succeeded)
 	}
@@ -151,6 +178,13 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 		return fmt.Errorf("%d load quotes mixed versions", report.VersionMismatch)
 	}
 	return nil
+}
+
+func minDuration(a, b time.Duration) time.Duration {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func percentile(sorted []time.Duration, p float64) float64 {

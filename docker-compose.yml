@@ -21,6 +21,7 @@ services:
     environment:
       HTTP_ADDR: :8080
       DATABASE_URL: postgres://pricing:pricing@postgres:5432/pricing?sslmode=disable
+      PPROF_ENABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,6 +33,7 @@ services:
     environment:
       HTTP_ADDR: :8080
       DATABASE_URL: postgres://pricing:pricing@postgres:5432/pricing?sslmode=disable
+      PPROF_ENABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy

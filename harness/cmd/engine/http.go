@@ -14,13 +14,35 @@ import (
 type harnessConfig struct {
 	baseURL    string
 	mockURL    string
+	app1URL    string
+	app2URL    string
 	stateDir   string
 	goldenPath string
 	client     *http.Client
 }
 
 func config() harnessConfig {
-	return harnessConfig{baseURL: env("BASE_URL", "http://localhost:8080"), mockURL: env("MOCK_URL", "http://localhost:8090"), stateDir: env("STATE_DIR", "./harness-state"), goldenPath: env("GOLDEN_PATH", "/harness/golden/pack.json"), client: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{MaxIdleConns: 1024, MaxIdleConnsPerHost: 512, MaxConnsPerHost: 512, IdleConnTimeout: 90 * time.Second}}}
+	return harnessConfig{baseURL: env("BASE_URL", "http://localhost:8080"), mockURL: env("MOCK_URL", "http://localhost:8090"), app1URL: env("APP1_URL", "http://app1:8080"), app2URL: env("APP2_URL", "http://app2:8080"), stateDir: env("STATE_DIR", "./harness-state"), goldenPath: env("GOLDEN_PATH", "/harness/golden/pack.json"), client: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{MaxIdleConns: 1024, MaxIdleConnsPerHost: 512, MaxConnsPerHost: 512, IdleConnTimeout: 90 * time.Second}}}
+}
+
+func (c harnessConfig) captureCPUProfile(url, path string) error {
+	request, err := http.NewRequest(http.MethodGet, url+"/debug/pprof/profile?seconds=5", nil)
+	if err != nil {
+		return err
+	}
+	response, err := c.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("profile endpoint returned %d", response.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 func (c harnessConfig) call(method, url string, body any, out any) (int, error) {

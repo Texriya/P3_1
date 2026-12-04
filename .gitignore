@@ -7,3 +7,5 @@ harness/state/
 harness-state/
 /harness/engine
 /harness/mockservices
+/.harness-*.cpu.pprof
+/.harness-pricing-engine

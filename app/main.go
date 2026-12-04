@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -21,8 +23,21 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		log.Fatalf("ping database: %v", err)
+	}
+	repository := postgresPricingRepository{db: db}
+	registry := NewRuleRegistry()
+	active, err := repository.ActiveRules(ctx)
+	if err == nil {
+		registry.Activate(active)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		log.Fatalf("load active rules: %v", err)
+	}
+	go watchRuleUpdates(context.Background(), dsn, repository, registry)
 
 	mux := http.NewServeMux()
+	(pricingAPI{repository: repository, registry: registry}).register(mux)
 	returns := quoteReturnHandler{store: postgresReturnStore{db: db}}
 	mux.HandleFunc("GET /quotes/{id}/return", returns.get)
 	mux.HandleFunc("POST /quotes/{id}/return", returns.post)

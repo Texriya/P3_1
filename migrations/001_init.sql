@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS active_rule_set (
 );
 
 CREATE TABLE IF NOT EXISTS quotes (
-    id UUID PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     cart JSONB NOT NULL,
     customer_id TEXT NOT NULL,
     branch_id TEXT NOT NULL,
@@ -18,5 +18,6 @@ CREATE TABLE IF NOT EXISTS quotes (
     total BIGINT NOT NULL CHECK (total >= 0),
     trace JSONB NOT NULL,
     line_allocations JSONB NOT NULL,
+    pricing_context JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

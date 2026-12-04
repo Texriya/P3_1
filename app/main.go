@@ -17,28 +17,35 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, dsn)
-	if err != nil { log.Fatalf("connect database: %v", err) }
+	if err != nil {
+		log.Fatalf("connect database: %v", err)
+	}
 	defer db.Close()
 
 	mux := http.NewServeMux()
+	returns := quoteReturnHandler{store: postgresReturnStore{db: db}}
+	mux.HandleFunc("GET /quotes/{id}/return", returns.get)
+	mux.HandleFunc("POST /quotes/{id}/return", returns.post)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		if err := db.Ping(ctx); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_ = json.NewEncoder(w).Encode(map[string]string{"status":"unavailable", "database":"down"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "unavailable", "database": "down"})
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"status":"ok", "database":"ok"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "database": "ok"})
 	})
 
-	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5*time.Second}
+	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("pricing engine listening on %s", addr)
 	log.Fatal(server.ListenAndServe())
 }
 
 func env(key, fallback string) string {
-	if value := os.Getenv(key); value != "" { return value }
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
 	return fallback
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sort"
 )
 
@@ -28,8 +29,9 @@ type PriceTrace struct {
 	Version  int64               `json:"version"`
 }
 type PriceResult struct {
-	Total int64      `json:"total"`
-	Trace PriceTrace `json:"trace"`
+	Total           int64            `json:"total"`
+	Trace           PriceTrace       `json:"trace"`
+	LineAllocations []LineAllocation `json:"line_allocations"`
 }
 type offer struct {
 	rule    CompiledRule
@@ -518,22 +520,77 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 	state := newSearchState()
 	byRule := map[string]*AppliedPromotion{}
 	ruleByGroup := map[string]string{}
+	var orderOffers []offer
+	lineGross := make(map[string]int64, len(units))
+	lineOrder := make([]string, 0, len(units))
+	lineItemDiscount := make(map[string]int64, len(units))
+	lineByUnit := make(map[string]string, len(units))
+	for _, u := range units {
+		if _, exists := lineGross[u.LineID]; !exists {
+			lineOrder = append(lineOrder, u.LineID)
+		}
+		lineGross[u.LineID] += u.UnitPrice
+		lineByUnit[u.ID] = u.LineID
+	}
 	for i, on := range selected {
 		if !on {
 			continue
 		}
 		o := offers[i]
+		if isOrderRule(o.rule.Type) {
+			orderOffers = append(orderOffers, o)
+			continue
+		}
 		p := byRule[o.rule.ID]
 		if p == nil {
 			p = &AppliedPromotion{Rule: o.rule.ID}
 			byRule[o.rule.ID] = p
 		}
-		d, _ := applyTrace(o, state, prices)
-		p.Saving += d
+		deltas, _ := apply(o, state, prices)
 		p.Units = append(p.Units, o.unitIDs...)
+		for _, delta := range deltas {
+			p.Saving += delta.amount
+			lineItemDiscount[lineByUnit[delta.id]] += delta.amount
+		}
 		if o.rule.ExclusivityGroup != "" {
 			ruleByGroup[o.rule.ExclusivityGroup] = o.rule.ID
 		}
+	}
+	remaining := gross - state.totalSaving
+	orderDiscount := int64(0)
+	for _, o := range orderOffers {
+		saving := minInt64(o.saving, remaining)
+		if saving <= 0 {
+			continue
+		}
+		p := byRule[o.rule.ID]
+		if p == nil {
+			p = &AppliedPromotion{Rule: o.rule.ID}
+			byRule[o.rule.ID] = p
+		}
+		p.Saving += saving
+		p.Units = append(p.Units, o.unitIDs...)
+		orderDiscount += saving
+		remaining -= saving
+		if o.rule.ExclusivityGroup != "" {
+			ruleByGroup[o.rule.ExclusivityGroup] = o.rule.ID
+		}
+	}
+	lineWeights := make([]LineAmount, len(lineOrder))
+	for i, id := range lineOrder {
+		lineWeights[i] = LineAmount{LineID: id, Amount: lineGross[id] - lineItemDiscount[id]}
+	}
+	orderShares, err := SpreadDiscount(lineWeights, orderDiscount)
+	if err != nil {
+		panic(fmt.Sprintf("internal order discount allocation failed: %v", err))
+	}
+	allocations := make([]LineAllocation, len(lineOrder))
+	totalDiscount := int64(0)
+	for i, id := range lineOrder {
+		itemDiscount := lineItemDiscount[id]
+		discount := itemDiscount + orderShares[i]
+		allocations[i] = LineAllocation{LineID: id, Gross: lineGross[id], ItemDiscount: itemDiscount, OrderDiscount: orderShares[i], Discount: discount, Paid: lineGross[id] - discount}
+		totalDiscount += discount
 	}
 	applied := make([]AppliedPromotion, 0, len(byRule))
 	for _, p := range byRule {
@@ -566,10 +623,5 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 		}
 	}
 	sort.Slice(rejected, func(i, j int) bool { return rejected[i].Rule < rejected[j].Rule })
-	return PriceResult{Total: gross - state.totalSaving, Trace: PriceTrace{Applied: applied, Rejected: rejected, Version: version}}
-}
-func applyTrace(o offer, s *searchState, prices map[string]int64) (int64, bool) {
-	before := s.totalSaving
-	_, ok := apply(o, s, prices)
-	return s.totalSaving - before, ok
+	return PriceResult{Total: gross - totalDiscount, Trace: PriceTrace{Applied: applied, Rejected: rejected, Version: version}, LineAllocations: allocations}
 }

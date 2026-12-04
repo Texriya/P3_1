@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"sort"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -42,7 +43,96 @@ func (a pricingAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /quotes/{id}/replay", a.replayQuote)
 	mux.HandleFunc("POST /quotes/{id}/redeem", a.redeemQuote)
 	mux.HandleFunc("POST /quotes/{id}/release", a.releaseQuote)
+	mux.HandleFunc("POST /simulate", a.simulate)
 }
+
+const simulationPageSize = 500
+
+type simulationResponse struct {
+	WindowStart    time.Time `json:"window_start"`
+	WindowEnd      time.Time `json:"window_end"`
+	QuoteCount     int64     `json:"quote_count"`
+	OriginalTotal  int64     `json:"original_total"`
+	SimulatedTotal int64     `json:"simulated_total"`
+	TotalDelta     int64     `json:"total_delta"`
+}
+
+func (a pricingAPI) simulate(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+	if err != nil {
+		http.Error(w, "draft rules body is too large or unreadable", http.StatusBadRequest)
+		return
+	}
+	rules, err := ParseRules(raw)
+	if err != nil {
+		http.Error(w, "invalid draft rules: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	compiled, err := CompileRules(rules)
+	if err != nil {
+		http.Error(w, "invalid draft rules: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	windowEnd := time.Now().UTC()
+	windowStart := windowEnd.Add(-7 * 24 * time.Hour)
+	result := simulationResponse{WindowStart: windowStart, WindowEnd: windowEnd}
+	afterCreatedAt := windowStart
+	afterID := ""
+	for {
+		quotes, err := a.repository.QuotesSince(r.Context(), windowStart, afterCreatedAt, afterID, simulationPageSize)
+		if err != nil {
+			http.Error(w, "could not read recent quotes", http.StatusInternalServerError)
+			return
+		}
+		for _, quote := range quotes {
+			units, err := ExpandCart(quote.Cart)
+			if err != nil {
+				http.Error(w, "a stored cart is invalid", http.StatusInternalServerError)
+				return
+			}
+			draft := PriceCart(compiled, units, PriceContext{VisitCount: quote.Context.VisitCount, ClaimedRuleIDs: stringSet(quote.Context.ClaimedRuleIDs)})
+			var ok bool
+			if result.OriginalTotal, ok = addInt64(result.OriginalTotal, quote.Total); !ok {
+				http.Error(w, "simulation total overflow", http.StatusInternalServerError)
+				return
+			}
+			if result.SimulatedTotal, ok = addInt64(result.SimulatedTotal, draft.Total); !ok {
+				http.Error(w, "simulation total overflow", http.StatusInternalServerError)
+				return
+			}
+			result.QuoteCount++
+			afterCreatedAt, afterID = quote.CreatedAt, quote.ID
+		}
+		if len(quotes) < simulationPageSize {
+			break
+		}
+	}
+	var ok bool
+	if result.TotalDelta, ok = subtractInt64(result.SimulatedTotal, result.OriginalTotal); !ok {
+		http.Error(w, "simulation delta overflow", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func addInt64(a, b int64) (int64, bool) {
+	if b > 0 && a > maxMoneyInt64-b || b < 0 && a < minMoneyInt64-b {
+		return 0, false
+	}
+	return a + b, true
+}
+
+func subtractInt64(a, b int64) (int64, bool) {
+	if b > 0 && a < minMoneyInt64+b || b < 0 && a > maxMoneyInt64+b {
+		return 0, false
+	}
+	return a - b, true
+}
+
+const (
+	maxMoneyInt64 = int64(1<<63 - 1)
+	minMoneyInt64 = -maxMoneyInt64 - 1
+)
 
 func (a pricingAPI) publishRules(w http.ResponseWriter, r *http.Request) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))

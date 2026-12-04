@@ -39,6 +39,7 @@ type PricingRepository interface {
 	RulesByVersion(context.Context, int64) (VersionedRules, error)
 	SaveQuote(context.Context, *QuoteRecord) error
 	GetQuote(context.Context, string) (QuoteRecord, error)
+	QuotesSince(context.Context, time.Time, time.Time, string, int) ([]QuoteRecord, error)
 	UpdateQuote(context.Context, QuoteRecord) error
 	ActiveClaims(context.Context, string, []string) ([]string, error)
 	ReserveClaims(context.Context, string, string, []string) ([]ClaimRecord, []string, error)
@@ -148,6 +149,45 @@ func (s postgresPricingRepository) GetQuote(ctx context.Context, id string) (Quo
 		}
 	}
 	return quote, nil
+}
+
+func (s postgresPricingRepository) QuotesSince(ctx context.Context, since, afterCreatedAt time.Time, afterID string, limit int) ([]QuoteRecord, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text, cart, customer_id, branch_id, version, total, trace, line_allocations, pricing_context, created_at FROM quotes WHERE created_at >= $1 AND ($3::uuid IS NULL OR (created_at, id) > ($2, $3::uuid)) ORDER BY created_at, id LIMIT $4`, since, afterCreatedAt, nullableString(afterID), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	quotes := make([]QuoteRecord, 0, limit)
+	for rows.Next() {
+		var quote QuoteRecord
+		var cart, trace, allocations, pricingContext []byte
+		if err := rows.Scan(&quote.ID, &cart, &quote.CustomerID, &quote.BranchID, &quote.Version, &quote.Total, &trace, &allocations, &pricingContext, &quote.CreatedAt); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(cart, &quote.Cart); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(trace, &quote.Trace); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(allocations, &quote.LineAllocations); err != nil {
+			return nil, err
+		}
+		if len(pricingContext) != 0 {
+			if err := json.Unmarshal(pricingContext, &quote.Context); err != nil {
+				return nil, err
+			}
+		}
+		quotes = append(quotes, quote)
+	}
+	return quotes, rows.Err()
+}
+
+func nullableString(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
 }
 
 func (s postgresPricingRepository) UpdateQuote(ctx context.Context, quote QuoteRecord) error {

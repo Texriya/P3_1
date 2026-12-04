@@ -51,3 +51,13 @@ curl -X POST http://localhost:8080/quotes \
   -d '{"cart":[{"id":"line-1","item_id":"shirt","quantity":1,"unit_price":2000}],"customer_id":"customer-1","branch_id":"branch-01"}'
 curl http://localhost:8080/quotes/QUOTE_ID/replay
 ```
+
+Simulate a draft rules array against all quotes from the last seven days:
+
+```sh
+curl -X POST http://localhost:8080/simulate \
+  -H 'Content-Type: application/json' \
+  -d '[{"id":"draft-shirt","type":"percentage","params":{"item_ids":["shirt"],"percent_bps":1500}}]'
+```
+
+The response contains the quote count, original and simulated totals, and `total_delta` (`simulated_total - original_total`). Simulation is read-only and does not publish the draft rules. Quotes are read in batches ordered by creation time; a `(created_at, id)` index supports that scan.

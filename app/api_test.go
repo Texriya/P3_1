@@ -73,6 +73,30 @@ func (m *memoryPricingRepository) GetQuote(_ context.Context, id string) (QuoteR
 	}
 	return quote, nil
 }
+func (m *memoryPricingRepository) QuotesSince(_ context.Context, since, afterCreatedAt time.Time, afterID string, limit int) ([]QuoteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	quotes := make([]QuoteRecord, 0)
+	for _, quote := range m.quotes {
+		if quote.CreatedAt.Before(since) {
+			continue
+		}
+		if !afterCreatedAt.IsZero() && (quote.CreatedAt.Before(afterCreatedAt) || quote.CreatedAt.Equal(afterCreatedAt) && afterID != "" && quote.ID <= afterID) {
+			continue
+		}
+		quotes = append(quotes, quote)
+	}
+	sort.Slice(quotes, func(i, j int) bool {
+		if quotes[i].CreatedAt.Equal(quotes[j].CreatedAt) {
+			return quotes[i].ID < quotes[j].ID
+		}
+		return quotes[i].CreatedAt.Before(quotes[j].CreatedAt)
+	})
+	if len(quotes) > limit {
+		quotes = quotes[:limit]
+	}
+	return quotes, nil
+}
 func (m *memoryPricingRepository) UpdateQuote(_ context.Context, quote QuoteRecord) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -252,5 +276,52 @@ func TestQuoteReplayKeepsStoredRuleVersion(t *testing.T) {
 	}
 	if activeResponse.Code != http.StatusOK || active.Version != 13 {
 		t.Fatalf("active endpoint returned %d, version %d", activeResponse.Code, active.Version)
+	}
+}
+
+func TestSimulateRepricesOnlyRecentQuotesWithoutPublishing(t *testing.T) {
+	repository := newMemoryPricingRepository(1)
+	registry := NewRuleRegistry()
+	mux := http.NewServeMux()
+	api := pricingAPI{repository: repository, registry: registry}
+	api.register(mux)
+
+	publish := httptest.NewRecorder()
+	mux.ServeHTTP(publish, httptest.NewRequest(http.MethodPost, "/rulesets", strings.NewReader(`[{"id":"base","type":"fixed","params":{"item_ids":["x"],"amount":100}}]`)))
+	if publish.Code != http.StatusCreated {
+		t.Fatalf("publish status=%d: %s", publish.Code, publish.Body.String())
+	}
+	quoteBody := `{"cart":[{"id":"x-line","item_id":"x","quantity":1,"unit_price":1000}],"customer_id":"customer-1","branch_id":"branch-1"}`
+	for i := 0; i < 2; i++ {
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/quotes", strings.NewReader(quoteBody)))
+		if response.Code != http.StatusCreated {
+			t.Fatalf("quote status=%d: %s", response.Code, response.Body.String())
+		}
+	}
+	repository.mu.Lock()
+	old := repository.quotes["quote-1"]
+	old.CreatedAt = time.Now().UTC().Add(-8 * 24 * time.Hour)
+	repository.quotes[old.ID] = old
+	recent := repository.quotes["quote-2"]
+	recent.CreatedAt = time.Now().UTC().Add(-time.Hour)
+	repository.quotes[recent.ID] = recent
+	repository.mu.Unlock()
+
+	simulation := httptest.NewRecorder()
+	draftRules := `[{"id":"draft","type":"fixed","params":{"item_ids":["x"],"amount":300}}]`
+	mux.ServeHTTP(simulation, httptest.NewRequest(http.MethodPost, "/simulate", strings.NewReader(draftRules)))
+	if simulation.Code != http.StatusOK {
+		t.Fatalf("simulate status=%d: %s", simulation.Code, simulation.Body.String())
+	}
+	var result simulationResponse
+	if err := json.Unmarshal(simulation.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.QuoteCount != 1 || result.OriginalTotal != 900 || result.SimulatedTotal != 700 || result.TotalDelta != -200 {
+		t.Fatalf("unexpected simulation totals: %+v", result)
+	}
+	if repository.active != 1 || len(repository.rules) != 1 {
+		t.Fatalf("simulation changed published rules: active=%d versions=%d", repository.active, len(repository.rules))
 	}
 }

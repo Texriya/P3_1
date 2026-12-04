@@ -5,3 +5,5 @@ bin/
 dist/
 harness/state/
 harness-state/
+/harness/engine
+/harness/mockservices

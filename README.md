@@ -1,6 +1,6 @@
 # Promotion and pricing engine
 
-M1 bootstrap for the take-home project. It starts PostgreSQL 16, two Go API replicas, and nginx. The initial database schema is mounted into PostgreSQL's first-run migration directory.
+M1 bootstrap plus M2 rule parsing and compilation. It starts PostgreSQL 16, two Go API replicas, and nginx. The app now validates the supported promotion rule types, compiles item/category indexes, and expands cart line quantities into stable unit IDs.
 
 ## Run
 

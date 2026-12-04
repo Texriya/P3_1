@@ -1,6 +1,6 @@
 # Promotion and pricing engine
 
-M1 bootstrap plus M2 rule parsing and compilation. It starts PostgreSQL 16, two Go API replicas, and nginx. The app now validates the supported promotion rule types, compiles item/category indexes, and expands cart line quantities into stable unit IDs.
+M1 bootstrap, M2 rule parsing and compilation, and M3 best-price search. It starts PostgreSQL 16, two Go API replicas, and nginx. The app validates and indexes promotion rules, expands cart quantities into stable units, and chooses discounts with a deterministic bounded branch-and-bound search. Pricing operates on compiled in-memory rules.
 
 ## Run
 

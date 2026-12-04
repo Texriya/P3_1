@@ -35,6 +35,7 @@ func main() {
 		log.Fatalf("load active rules: %v", err)
 	}
 	go watchRuleUpdates(context.Background(), dsn, repository, registry)
+	go runClaimSweeper(context.Background(), repository, time.Minute)
 
 	mux := http.NewServeMux()
 	(pricingAPI{repository: repository, registry: registry}).register(mux)

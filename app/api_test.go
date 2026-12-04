@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type memoryPricingRepository struct {
@@ -20,10 +23,11 @@ type memoryPricingRepository struct {
 	active      int64
 	rules       map[int64][]byte
 	quotes      map[string]QuoteRecord
+	claims      map[string]ClaimRecord
 }
 
 func newMemoryPricingRepository(firstVersion int64) *memoryPricingRepository {
-	return &memoryPricingRepository{nextVersion: firstVersion, rules: map[int64][]byte{}, quotes: map[string]QuoteRecord{}}
+	return &memoryPricingRepository{nextVersion: firstVersion, rules: map[int64][]byte{}, quotes: map[string]QuoteRecord{}, claims: map[string]ClaimRecord{}}
 }
 func (m *memoryPricingRepository) PublishRules(_ context.Context, raw []byte) (int64, error) {
 	m.mu.Lock()
@@ -47,7 +51,7 @@ func (m *memoryPricingRepository) RulesByVersion(_ context.Context, version int6
 func (m *memoryPricingRepository) versioned(version int64) (VersionedRules, error) {
 	raw, ok := m.rules[version]
 	if !ok {
-		return VersionedRules{}, context.DeadlineExceeded
+		return VersionedRules{}, pgx.ErrNoRows
 	}
 	return compileVersionedRules(VersionedRules{Version: version, Rules: append([]byte(nil), raw...)})
 }
@@ -65,9 +69,114 @@ func (m *memoryPricingRepository) GetQuote(_ context.Context, id string) (QuoteR
 	defer m.mu.Unlock()
 	quote, ok := m.quotes[id]
 	if !ok {
-		return QuoteRecord{}, context.DeadlineExceeded
+		return QuoteRecord{}, pgx.ErrNoRows
 	}
 	return quote, nil
+}
+func (m *memoryPricingRepository) UpdateQuote(_ context.Context, quote QuoteRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	current, ok := m.quotes[quote.ID]
+	if !ok {
+		return pgx.ErrNoRows
+	}
+	current.Total, current.Trace, current.LineAllocations, current.Context = quote.Total, quote.Trace, quote.LineAllocations, quote.Context
+	m.quotes[quote.ID] = current
+	return nil
+}
+func claimMapKey(customerID, ruleID string) string { return customerID + "\x00" + ruleID }
+func (m *memoryPricingRepository) ActiveClaims(_ context.Context, customerID string, ruleIDs []string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	result := make([]string, 0)
+	for _, ruleID := range ruleIDs {
+		claim, ok := m.claims[claimMapKey(customerID, ruleID)]
+		if !ok || claim.Status == "released" {
+			continue
+		}
+		if claim.ExpiresAt.After(now) {
+			result = append(result, ruleID)
+		}
+	}
+	sort.Strings(result)
+	return result, nil
+}
+func (m *memoryPricingRepository) ReserveClaims(_ context.Context, customerID, quoteID string, ruleIDs []string) ([]ClaimRecord, []string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	claims := make([]ClaimRecord, 0)
+	blocked := make([]string, 0)
+	for _, ruleID := range uniqueSorted(ruleIDs) {
+		key := claimMapKey(customerID, ruleID)
+		claim, ok := m.claims[key]
+		if ok && claim.Status != "released" && !claim.ExpiresAt.After(now) {
+			claim.Status = "released"
+			m.claims[key] = claim
+			ok = false
+		}
+		if ok && claim.Status != "released" {
+			if claim.QuoteID == quoteID {
+				claim.Created = false
+				claims = append(claims, claim)
+			} else {
+				blocked = append(blocked, ruleID)
+			}
+			continue
+		}
+		claim = ClaimRecord{RuleID: ruleID, QuoteID: quoteID, Status: "reserved", ExpiresAt: now.Add(15 * time.Minute), Created: true}
+		m.claims[key] = claim
+		claims = append(claims, claim)
+	}
+	return claims, blocked, nil
+}
+func (m *memoryPricingRepository) ConfirmClaims(_ context.Context, customerID, quoteID string, ruleIDs []string) ([]ClaimRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := make([]ClaimRecord, 0)
+	for _, ruleID := range uniqueSorted(ruleIDs) {
+		key := claimMapKey(customerID, ruleID)
+		claim, ok := m.claims[key]
+		if ok && claim.QuoteID == quoteID && claim.Status != "released" {
+			claim.Status = "redeemed"
+			claim.ExpiresAt = time.Now().Add(30 * 24 * time.Hour)
+			claim.Created = false
+			m.claims[key] = claim
+			result = append(result, claim)
+		}
+	}
+	return result, nil
+}
+func (m *memoryPricingRepository) ReleaseClaims(_ context.Context, quoteID string) ([]ClaimRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := make([]ClaimRecord, 0)
+	for key, claim := range m.claims {
+		if claim.QuoteID == quoteID && claim.Status != "released" {
+			claim.Status = "released"
+			claim.Created = false
+			m.claims[key] = claim
+			result = append(result, claim)
+		}
+	}
+	return result, nil
+}
+func (m *memoryPricingRepository) SweepExpiredClaims(context.Context) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	var count int64
+	for key, claim := range m.claims {
+		if claim.Status == "reserved" || claim.Status == "redeemed" {
+			if !claim.ExpiresAt.After(now) {
+				claim.Status = "released"
+				m.claims[key] = claim
+				count++
+			}
+		}
+	}
+	return count, nil
 }
 
 func TestQuoteReplayKeepsStoredRuleVersion(t *testing.T) {

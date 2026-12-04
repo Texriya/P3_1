@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"reflect"
+	"sort"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -37,6 +40,8 @@ func (a pricingAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /quotes", a.createQuote)
 	mux.HandleFunc("GET /quotes/{id}", a.getQuote)
 	mux.HandleFunc("GET /quotes/{id}/replay", a.replayQuote)
+	mux.HandleFunc("POST /quotes/{id}/redeem", a.redeemQuote)
+	mux.HandleFunc("POST /quotes/{id}/release", a.releaseQuote)
 }
 
 func (a pricingAPI) publishRules(w http.ResponseWriter, r *http.Request) {
@@ -97,13 +102,30 @@ func (a pricingAPI) createQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no active rule set", http.StatusServiceUnavailable)
 		return
 	}
+	if request.VisitCount < 0 {
+		http.Error(w, "visit_count cannot be negative", http.StatusBadRequest)
+		return
+	}
+	onceRules := make([]string, 0)
+	for _, rule := range active.Compiled.Rules {
+		if rule.Type == RuleOncePer30Days {
+			onceRules = append(onceRules, rule.ID)
+		}
+	}
+	claimed, err := a.repository.ActiveClaims(r.Context(), request.CustomerID, onceRules)
+	if err != nil {
+		http.Error(w, "could not check active claims", http.StatusInternalServerError)
+		return
+	}
+	sort.Strings(claimed)
+	claimedSet := stringSet(claimed)
 	units, err := ExpandCart(request.Cart)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	result := PriceCart(active.Compiled, units, PriceContext{Version: active.Version, VisitCount: request.VisitCount})
-	quote := QuoteRecord{Cart: request.Cart, CustomerID: request.CustomerID, BranchID: request.BranchID, Version: active.Version, Total: result.Total, Trace: result.Trace, LineAllocations: result.LineAllocations, Context: QuoteContext{VisitCount: request.VisitCount}}
+	result := PriceCart(active.Compiled, units, PriceContext{Version: active.Version, VisitCount: request.VisitCount, ClaimedRuleIDs: claimedSet})
+	quote := QuoteRecord{Cart: request.Cart, CustomerID: request.CustomerID, BranchID: request.BranchID, Version: active.Version, Total: result.Total, Trace: result.Trace, LineAllocations: result.LineAllocations, Context: QuoteContext{VisitCount: request.VisitCount, ClaimedRuleIDs: claimed}}
 	if err := a.repository.SaveQuote(r.Context(), &quote); err != nil {
 		http.Error(w, "could not save quote", http.StatusInternalServerError)
 		return
@@ -142,9 +164,176 @@ func (a pricingAPI) replayQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "stored cart is invalid", http.StatusInternalServerError)
 		return
 	}
-	result := PriceCart(set.Compiled, units, PriceContext{Version: set.Version, VisitCount: quote.Context.VisitCount})
+	result := PriceCart(set.Compiled, units, PriceContext{Version: set.Version, VisitCount: quote.Context.VisitCount, ClaimedRuleIDs: stringSet(quote.Context.ClaimedRuleIDs)})
 	response := replayResponse{QuoteID: quote.ID, Version: set.Version, Total: result.Total, Trace: result.Trace, LineAllocations: result.LineAllocations, MatchesStored: result.Total == quote.Total && reflect.DeepEqual(result.Trace, quote.Trace) && reflect.DeepEqual(result.LineAllocations, quote.LineAllocations)}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (a pricingAPI) redeemQuote(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Confirm bool `json:"confirm"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "invalid redeem body", http.StatusBadRequest)
+		return
+	}
+	if len(bytes.TrimSpace(body)) != 0 {
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			http.Error(w, "invalid redeem body", http.StatusBadRequest)
+			return
+		}
+		var extra any
+		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid redeem body", http.StatusBadRequest)
+			return
+		}
+	}
+	quote, err := a.repository.GetQuote(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writePricingError(w, err)
+		return
+	}
+	set, err := a.rulesForVersion(r.Context(), quote.Version)
+	if err != nil {
+		writePricingError(w, err)
+		return
+	}
+	ruleIDs := onceRulesInQuote(quote, set.Compiled)
+	claims, blocked, err := a.repository.ReserveClaims(r.Context(), quote.CustomerID, quote.ID, ruleIDs)
+	if err != nil {
+		http.Error(w, "could not reserve promotion", http.StatusInternalServerError)
+		return
+	}
+	for _, rejected := range quote.Trace.Rejected {
+		if rejected.Reason == "limit_reached" && containsID(onceRuleIDs(set.Compiled), rejected.Rule) {
+			blocked = append(blocked, rejected.Rule)
+		}
+	}
+	blocked = uniqueSorted(blocked)
+	if len(blocked) != 0 {
+		quote.Context.ClaimedRuleIDs = uniqueSorted(append(quote.Context.ClaimedRuleIDs, blocked...))
+		if err := a.repriceQuote(r.Context(), &quote, set); err != nil {
+			http.Error(w, "could not reprice quote", http.StatusInternalServerError)
+			return
+		}
+		if err := a.repository.UpdateQuote(r.Context(), quote); err != nil {
+			http.Error(w, "could not save repriced quote", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusConflict, redeemResponse{Quote: quote, Claims: claims, Status: "limit_reached", BlockedRuleIDs: blocked})
+		return
+	}
+	wasCreated := false
+	for _, claim := range claims {
+		if claim.Created {
+			wasCreated = true
+		}
+	}
+	if request.Confirm {
+		claims, err = a.repository.ConfirmClaims(r.Context(), quote.CustomerID, quote.ID, ruleIDs)
+		if err != nil {
+			http.Error(w, "could not confirm promotion", http.StatusInternalServerError)
+			return
+		}
+		for i := range claims {
+			claims[i].Created = wasCreated
+		}
+	}
+	status, code := "no_claims", http.StatusOK
+	created := false
+	for _, claim := range claims {
+		if claim.Created {
+			created = true
+		}
+	}
+	if request.Confirm && len(claims) != 0 {
+		status = "redeemed"
+	} else if len(claims) != 0 {
+		status = "reserved"
+	}
+	if created {
+		code = http.StatusCreated
+	}
+	writeJSON(w, code, redeemResponse{Quote: quote, Claims: claims, Status: status})
+}
+
+func (a pricingAPI) releaseQuote(w http.ResponseWriter, r *http.Request) {
+	quoteID := r.PathValue("id")
+	if _, err := a.repository.GetQuote(r.Context(), quoteID); err != nil {
+		writePricingError(w, err)
+		return
+	}
+	claims, err := a.repository.ReleaseClaims(r.Context(), quoteID)
+	if err != nil {
+		http.Error(w, "could not release promotion claims", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"quote_id": quoteID, "claims": claims, "released_count": len(claims)})
+}
+
+func (a pricingAPI) rulesForVersion(ctx context.Context, version int64) (*VersionedRules, error) {
+	if set, ok := a.registry.Get(version); ok {
+		return set, nil
+	}
+	set, err := a.repository.RulesByVersion(ctx, version)
+	if err != nil {
+		return nil, err
+	}
+	a.registry.Cache(set)
+	return &set, nil
+}
+
+func (a pricingAPI) repriceQuote(ctx context.Context, quote *QuoteRecord, set *VersionedRules) error {
+	units, err := ExpandCart(quote.Cart)
+	if err != nil {
+		return err
+	}
+	result := PriceCart(set.Compiled, units, PriceContext{Version: set.Version, VisitCount: quote.Context.VisitCount, ClaimedRuleIDs: stringSet(quote.Context.ClaimedRuleIDs)})
+	quote.Total, quote.Trace, quote.LineAllocations = result.Total, result.Trace, result.LineAllocations
+	return nil
+}
+
+func onceRulesInQuote(quote QuoteRecord, rules *CompiledRules) []string {
+	applied := make(map[string]bool, len(quote.Trace.Applied))
+	for _, promotion := range quote.Trace.Applied {
+		applied[promotion.Rule] = true
+	}
+	ids := make([]string, 0)
+	for _, rule := range rules.Rules {
+		if rule.Type == RuleOncePer30Days && applied[rule.ID] {
+			ids = append(ids, rule.ID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func onceRuleIDs(rules *CompiledRules) []string {
+	ids := make([]string, 0)
+	for _, rule := range rules.Rules {
+		if rule.Type == RuleOncePer30Days {
+			ids = append(ids, rule.ID)
+		}
+	}
+	return ids
+}
+
+func stringSet(ids []string) map[string]bool {
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
+
+type redeemResponse struct {
+	Quote          QuoteRecord   `json:"quote"`
+	Claims         []ClaimRecord `json:"claims"`
+	Status         string        `json:"status"`
+	BlockedRuleIDs []string      `json:"blocked_rule_ids,omitempty"`
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {

@@ -16,7 +16,8 @@ type VersionedRules struct {
 }
 
 type QuoteContext struct {
-	VisitCount int `json:"visit_count,omitempty"`
+	VisitCount     int      `json:"visit_count,omitempty"`
+	ClaimedRuleIDs []string `json:"claimed_rule_ids,omitempty"`
 }
 
 type QuoteRecord struct {
@@ -38,6 +39,12 @@ type PricingRepository interface {
 	RulesByVersion(context.Context, int64) (VersionedRules, error)
 	SaveQuote(context.Context, *QuoteRecord) error
 	GetQuote(context.Context, string) (QuoteRecord, error)
+	UpdateQuote(context.Context, QuoteRecord) error
+	ActiveClaims(context.Context, string, []string) ([]string, error)
+	ReserveClaims(context.Context, string, string, []string) ([]ClaimRecord, []string, error)
+	ConfirmClaims(context.Context, string, string, []string) ([]ClaimRecord, error)
+	ReleaseClaims(context.Context, string) ([]ClaimRecord, error)
+	SweepExpiredClaims(context.Context) (int64, error)
 }
 
 type postgresPricingRepository struct{ db *pgxpool.Pool }
@@ -141,4 +148,21 @@ func (s postgresPricingRepository) GetQuote(ctx context.Context, id string) (Quo
 		}
 	}
 	return quote, nil
+}
+
+func (s postgresPricingRepository) UpdateQuote(ctx context.Context, quote QuoteRecord) error {
+	trace, err := json.Marshal(quote.Trace)
+	if err != nil {
+		return err
+	}
+	allocations, err := json.Marshal(quote.LineAllocations)
+	if err != nil {
+		return err
+	}
+	pricingContext, err := json.Marshal(quote.Context)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE quotes SET total = $2, trace = $3::jsonb, line_allocations = $4::jsonb, pricing_context = $5::jsonb WHERE id = $1`, quote.ID, quote.Total, trace, allocations, pricingContext)
+	return err
 }

@@ -29,6 +29,8 @@ Run the Go checks with `go test ./...`. The harness reports load percentiles and
 
 Steady-state measurement on 2026-12-04: 30-line carts, 500 active rules, 200 rps target; 196.9 achieved rps, p50 17.4 ms, p95 43.7 ms, p99 105.8 ms. This run used a single Compose stack after stopping duplicate benchmark stacks. The M7 chaos run includes restart delays, so its latency percentiles are not the steady-state target measurement.
 
+A later unprofiled, no-restart repeat after replacing reflection-based sorting measured 172.8 rps, p50 41.8 ms, p95 198.7 ms, and p99 596.4 ms. This repeat did not meet the 200 rps / 50 ms target. Other local containers were active, so the result is not a clean capacity limit; benchmark on an isolated host before claiming the target.
+
 ## Known limits and next steps
 
 The search has a deterministic 5,000-node budget and a greedy incumbent for complex carts. If it reaches the budget, the selected result stays deterministic but may not be globally optimal. The current laptop benchmark met p95 but fell slightly short of the exact 200 rps throughput target. With another week, I would replace string-keyed search state with indexed unit bitsets, profile on a dedicated benchmark host, and increase the 200 rps load margin while preserving the p95 limit.

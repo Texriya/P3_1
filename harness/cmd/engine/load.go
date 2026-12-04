@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func runLoad(c harnessConfig, duration time.Duration, rps int) error {
+func runLoad(c harnessConfig, duration time.Duration, rps int, captureProfile bool) error {
 	if duration < time.Second {
 		duration = time.Second
 	}
@@ -48,8 +48,12 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	defer stop.Stop()
 	publishAt := time.NewTimer(duration / 4)
 	defer publishAt.Stop()
-	profileAt := time.NewTimer(minDuration(12*time.Second, duration/2))
-	defer profileAt.Stop()
+	var profileAt <-chan time.Time
+	if captureProfile {
+		timer := time.NewTimer(minDuration(12*time.Second, duration/2))
+		defer timer.Stop()
+		profileAt = timer.C
+	}
 	var attempted atomic.Int64
 	var failed atomic.Int64
 	var mismatches atomic.Int64
@@ -63,6 +67,7 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	var publishErr error
 	profileResults := make(chan error, 2)
 	start := time.Now()
+	loadEnd := start
 	running := true
 	for running {
 		select {
@@ -107,7 +112,7 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 				}
 				published.Store(true)
 			}
-		case <-profileAt.C:
+		case <-profileAt:
 			if profiling.CompareAndSwap(false, true) {
 				for _, target := range []struct{ url, file string }{{c.app1URL, c.stateDir + "/app1.cpu.pprof"}, {c.app2URL, c.stateDir + "/app2.cpu.pprof"}} {
 					target := target
@@ -116,6 +121,7 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 			}
 		case <-stop.C:
 			running = false
+			loadEnd = time.Now()
 		}
 	}
 	wait.Wait()
@@ -146,7 +152,7 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	}
 	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
 	report := loadReport{TargetRPS: rps, Attempted: int(attempted.Load()), Succeeded: len(latencies), Failed: int(failed.Load()), VersionMismatch: int(mismatches.Load()), BeforeVersion: state.InitialVersion, AfterVersion: final.Version}
-	seconds := time.Since(start).Seconds()
+	seconds := loadEnd.Sub(start).Seconds()
 	if seconds > 0 {
 		report.AchievedRPS = float64(report.Attempted) / seconds
 	}
@@ -164,7 +170,10 @@ func runLoad(c harnessConfig, duration time.Duration, rps int) error {
 	data, _ := json.Marshal(report)
 	fmt.Printf("LOAD %s\n", data)
 	if report.P95MS >= 50 {
-		if profileErrors == 0 {
+		if !captureProfile {
+			fmt.Println("PROFILE_REQUIRED=1")
+			fmt.Println("CPU profile was not captured; rerun load with -profile to collect diagnostic profiles.")
+		} else if profileErrors == 0 {
 			fmt.Println("PROFILE_REQUIRED=1")
 			fmt.Println("CPU pprof captured from app1 and app2; the pprof top output names the hot pricing symbols.")
 		} else {

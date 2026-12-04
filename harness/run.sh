@@ -8,7 +8,7 @@ compose=(docker compose --profile harness)
 "${compose[@]}" run --rm harness -mode=prepare
 
 container="m7-harness-load-$$"
-"${compose[@]}" run -d --no-deps --name "$container" harness -mode=load -duration=30s -rps=200 >/dev/null
+"${compose[@]}" run -d --no-deps --name "$container" harness -mode=load -duration=30s -rps=200 -profile >/dev/null
 
 # Restart both a serving replica and the database while the 30-second load is active.
 sleep 5

@@ -11,6 +11,7 @@ func main() {
 	mode := flag.String("mode", "prepare", "prepare, generate, load, or verify")
 	duration := flag.Duration("duration", 30*time.Second, "load duration")
 	rps := flag.Int("rps", 200, "target requests per second")
+	profile := flag.Bool("profile", false, "capture CPU profiles during the load window")
 	flag.Parse()
 	c := config()
 	var err error
@@ -20,7 +21,7 @@ func main() {
 	case "prepare":
 		err = prepare(c)
 	case "load":
-		err = runLoad(c, *duration, *rps)
+		err = runLoad(c, *duration, *rps, *profile)
 	case "verify":
 		err = verify(c)
 	default:

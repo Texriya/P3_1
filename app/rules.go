@@ -3,7 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
+	"strings"
 )
 
 type RuleType string
@@ -142,7 +143,7 @@ func (c *CompiledRules) Relevant(itemID string, categoryIDs []string) []Compiled
 	for i := range seen {
 		indices = append(indices, i)
 	}
-	sort.Slice(indices, func(i, j int) bool { return c.Rules[indices[i]].ID < c.Rules[indices[j]].ID })
+	slices.SortFunc(indices, func(a, b int) int { return strings.Compare(c.Rules[a].ID, c.Rules[b].ID) })
 	result := make([]CompiledRule, 0, len(indices))
 	for _, i := range indices {
 		result = append(result, c.Rules[i])
@@ -211,7 +212,7 @@ func uniqueSorted(values []string) []string {
 	for v := range set {
 		out = append(out, v)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

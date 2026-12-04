@@ -2,7 +2,8 @@ package main
 
 import (
 	"fmt"
-	"sort"
+	"slices"
+	"strings"
 )
 
 // The production budget limits worst-case work on large candidate sets; the
@@ -71,18 +72,23 @@ func PriceCart(rules *CompiledRules, units []CartUnit, ctx PriceContext) PriceRe
 	}
 	generated := generateOffers(rules, units, ctx)
 	offers := generated.offers
-	sort.SliceStable(offers, func(i, j int) bool {
-		a, b := offers[i], offers[j]
+	slices.SortStableFunc(offers, func(a, b offer) int {
 		if a.saving != b.saving {
-			return a.saving > b.saving
+			if a.saving > b.saving {
+				return -1
+			}
+			return 1
 		}
 		if a.rule.Priority != b.rule.Priority {
-			return a.rule.Priority > b.rule.Priority
+			if a.rule.Priority > b.rule.Priority {
+				return -1
+			}
+			return 1
 		}
 		if a.rule.ID != b.rule.ID {
-			return a.rule.ID < b.rule.ID
+			return strings.Compare(a.rule.ID, b.rule.ID)
 		}
-		return compareUnitIDs(a.unitIDs, b.unitIDs) < 0
+		return compareUnitIDs(a.unitIDs, b.unitIDs)
 	})
 	if len(offers) > maxOffers {
 		offers = offers[:maxOffers]
@@ -196,7 +202,7 @@ func selectedRuleIDs(selected []bool, offers []offer) []string {
 			ids = append(ids, offers[i].rule.ID)
 		}
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
 func apply(o *offer, s *searchState, prices map[string]int64) bool {
@@ -341,15 +347,20 @@ func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) ca
 				// When buy and get targets overlap, reserve the fewest required buy units,
 				// preferring non-reward units and then higher priced reward units.
 				buyOrder := append([]CartUnit(nil), buys...)
-				sort.Slice(buyOrder, func(i, j int) bool {
-					a, b := buyOrder[i], buyOrder[j]
+				slices.SortFunc(buyOrder, func(a, b CartUnit) int {
 					if getSet[a.ID] != getSet[b.ID] {
-						return !getSet[a.ID]
+						if getSet[a.ID] {
+							return 1
+						}
+						return -1
 					}
 					if getSet[a.ID] && a.UnitPrice != b.UnitPrice {
-						return a.UnitPrice > b.UnitPrice
+						if a.UnitPrice > b.UnitPrice {
+							return -1
+						}
+						return 1
 					}
-					return a.ID < b.ID
+					return strings.Compare(a.ID, b.ID)
 				})
 				for count > 0 {
 					needed := ((count + r.Params.GetQuantity - 1) / r.Params.GetQuantity) * r.Params.BuyQuantity
@@ -366,11 +377,14 @@ func generateOffers(rules *CompiledRules, units []CartUnit, ctx PriceContext) ca
 							rewards = append(rewards, u)
 						}
 					}
-					sort.Slice(rewards, func(i, j int) bool {
-						if rewards[i].UnitPrice != rewards[j].UnitPrice {
-							return rewards[i].UnitPrice < rewards[j].UnitPrice
+					slices.SortFunc(rewards, func(a, b CartUnit) int {
+						if a.UnitPrice != b.UnitPrice {
+							if a.UnitPrice < b.UnitPrice {
+								return -1
+							}
+							return 1
 						}
-						return rewards[i].ID < rewards[j].ID
+						return strings.Compare(a.ID, b.ID)
 					})
 					if len(rewards) >= count {
 						ids := append(unitIDs(buyOrder[:needed]), unitIDs(rewards[:count])...)
@@ -456,7 +470,7 @@ func relevantRuleIndices(rules *CompiledRules, units []CartUnit) []int {
 			}
 		}
 	}
-	sort.Slice(indices, func(i, j int) bool { return rules.Rules[indices[i]].ID < rules.Rules[indices[j]].ID })
+	slices.SortFunc(indices, func(a, b int) int { return strings.Compare(rules.Rules[a].ID, rules.Rules[b].ID) })
 	return indices
 }
 func ruleTargets(r CompiledRule, u CartUnit) bool {
@@ -485,7 +499,7 @@ func unitIDs(units []CartUnit) []string {
 	for i, u := range units {
 		out[i] = u.ID
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 func containsID(ids []string, target string) bool {
@@ -615,7 +629,7 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 		p.Units = uniqueSorted(p.Units)
 		applied = append(applied, *p)
 	}
-	sort.Slice(applied, func(i, j int) bool { return applied[i].Rule < applied[j].Rule })
+	slices.SortFunc(applied, func(a, b AppliedPromotion) int { return strings.Compare(a.Rule, b.Rule) })
 	selectedRule := map[string]bool{}
 	for _, p := range applied {
 		selectedRule[p.Rule] = true
@@ -640,6 +654,6 @@ func makePriceResult(gross int64, selected []bool, offers []offer, units []CartU
 			rejected = append(rejected, RejectedPromotion{Rule: id, Reason: reason})
 		}
 	}
-	sort.Slice(rejected, func(i, j int) bool { return rejected[i].Rule < rejected[j].Rule })
+	slices.SortFunc(rejected, func(a, b RejectedPromotion) int { return strings.Compare(a.Rule, b.Rule) })
 	return PriceResult{Total: gross - totalDiscount, Trace: PriceTrace{Applied: applied, Rejected: rejected, Version: version}, LineAllocations: allocations}
 }
